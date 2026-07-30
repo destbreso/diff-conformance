@@ -49,7 +49,9 @@ export {
   reportRoundTrip,
   reportScaling,
   reportWrongAnswers,
+  errorRates,
 } from "./report.js";
+export type { ErrorRates } from "./report.js";
 export { ISOLATED_SUITES, probeIdsFor } from "./worker.js";
 export type { IsolatedSuite } from "./worker.js";
 export type {

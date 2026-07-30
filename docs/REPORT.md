@@ -139,20 +139,34 @@ this harness exists to prevent: a subject that answers *changed* for every
 value of some type will top that table for that type while being unable to be
 right about an unchanged one.
 
-| subject          | missed a real change | reported a phantom one | wrong answers |
-| ---------------- | -------------------- | ---------------------- | ------------- |
-| just-diff        | 7                    | 0                      | 7             |
-| microdiff        | 8                    | 0                      | 8             |
-| json-diff-ts     | 2                    | 6                      | 8             |
-| fast-json-patch  | 10                   | 2                      | 12            |
-| jsondiffpatch    | 10                   | 2                      | 12            |
-| rfc6902          | 12                   | 0                      | 12            |
-| deep-object-diff | 13                   | 0                      | 13            |
+| subject          | missed a real change | reported a phantom one | HTER  |
+| ---------------- | -------------------- | ---------------------- | ----- |
+| just-diff        | 7 (35.0%)            | 0 (0.0%)               | 17.5% |
+| microdiff        | 8 (40.0%)            | 0 (0.0%)               | 20.0% |
+| json-diff-ts     | 2 (10.0%)            | 6 (46.2%)              | 28.1% |
+| rfc6902          | 12 (60.0%)           | 0 (0.0%)               | 30.0% |
+| deep-object-diff | 13 (65.0%)           | 0 (0.0%)               | 32.5% |
+| fast-json-patch  | 10 (50.0%)           | 2 (15.4%)              | 32.7% |
+| jsondiffpatch    | 10 (50.0%)           | 2 (15.4%)              | 32.7% |
 
-Ranked by the total, lowest first. The two columns are not interchangeable: a
-miss stops a change from propagating, while a phantom patch in a sync loop is
-an infinite loop and in an audit trail is a record of an edit that never
-happened.
+Ranked by HTER, lowest first. **Rates, not counts**: the two suites have
+different numbers of probes, so adding the raw counts would weight each kind
+of error by how many probes happen to exist rather than by anything about the
+libraries.
+
+The name is borrowed from biometrics, where these are the false non-match and
+false match rates and their mean is the half total error rate. The metric that
+field usually quotes, the equal error rate, does not apply: an EER is the point
+where the two rates cross as a decision threshold sweeps, and none of these
+libraries has a threshold to sweep. Each is a single operating point. HTER is
+what biometrics uses when the operating point is fixed.
+
+One thing HTER assumes that this domain does not: that the two errors cost the
+same. A miss stops a change from propagating, while a phantom patch in a sync
+loop is an infinite loop and in an audit trail is a record of an edit that
+never happened. Weighting them properly needs a cost ratio, which is a
+judgement about your pipeline rather than a measurement, so both rates stay
+visible and you can apply your own.
 
 ## Move detection: how big is the patch
 
@@ -223,10 +237,10 @@ rest of the field on the same inputs.
 
 | subject          | depth exponent | width exponent |
 | ---------------- | -------------- | -------------- |
-| fast-json-patch  | 0.91 (r2 1.00) | 0.67 (r2 0.90) |
-| just-diff        | 1.49 (r2 0.99) | 0.87 (r2 0.98) |
-| deep-object-diff | 0.84 (r2 0.96) | 0.67 (r2 0.95) |
-| jsondiffpatch    | 0.85 (r2 1.00) | 1.34 (r2 0.95) |
-| microdiff        | 1.45 (r2 0.98) | 0.78 (r2 0.96) |
-| json-diff-ts     | 1.33 (r2 0.99) | 0.87 (r2 0.99) |
+| fast-json-patch  | 0.98 (r2 1.00) | 0.68 (r2 0.87) |
+| just-diff        | 1.48 (r2 0.99) | 0.88 (r2 0.98) |
+| deep-object-diff | 0.85 (r2 0.97) | 0.70 (r2 0.95) |
+| jsondiffpatch    | 0.85 (r2 0.99) | 1.33 (r2 0.95) |
+| microdiff        | 1.20 (r2 0.99) | 0.73 (r2 0.96) |
+| json-diff-ts     | 1.31 (r2 0.99) | 0.87 (r2 0.98) |
 | rfc6902          | **DIED**       | **DIED**       |

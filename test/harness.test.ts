@@ -21,6 +21,7 @@ import {
   reportFalsePositives,
   reportMoves,
   reportWrongAnswers,
+  errorRates,
   runDetection,
   runFalsePositives,
   runMoves,
@@ -407,11 +408,59 @@ describe("reports", () => {
       [runFalsePositives(alwaysChanged), runFalsePositives(honest)],
     );
     // The honest subject has zero of each, so it must come first in a table
-    // ordered by total wrong answers.
+    // ordered by the balanced error rate.
     expect(rendered.indexOf("honest")).toBeLessThan(rendered.indexOf("always-changed"));
+  });
+
+  it("says an EER cannot be computed for a subject with no threshold", () => {
+    const rendered = reportWrongAnswers([runDetection(honest)], [runFalsePositives(honest)]);
+    expect(rendered).toContain("equal error rate");
+    expect(rendered).toContain("HTER");
   });
 
   it("says what it did not measure", () => {
     expect(reportFalsePositives([])).toBe("");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The summary metric. The first version added the two raw counts, which have
+// different denominators, so the ranking it produced was partly an artifact of
+// how many probes each suite happens to contain.
+// ---------------------------------------------------------------------------
+
+describe("error rates", () => {
+  const rates = (subject: Subject) =>
+    errorRates([runDetection(subject)], [runFalsePositives(subject)])[0]!;
+
+  it("normalizes each error by its own suite size", () => {
+    const silent = rates(alwaysSilent);
+    expect(silent.missRate).toBe(1);
+    expect(silent.phantomRate).toBe(0);
+    expect(silent.hter).toBe(0.5);
+  });
+
+  it("gives a flawless subject a rate of zero", () => {
+    expect(rates(honest).hter).toBe(0);
+  });
+
+  it("does not let a bigger suite outvote a smaller one", () => {
+    // Two subjects with the same HTER by construction: one misses every
+    // detection probe, the other reports a phantom on every identity probe.
+    // The suites have different sizes, so adding raw counts would rank them
+    // apart even though both are wrong exactly half the time.
+    const silent = rates(alwaysSilent);
+    const noisy = rates(alwaysChanged);
+    expect(silent.misses).not.toBe(noisy.phantoms);
+    expect(silent.hter).toBeCloseTo(noisy.hter, 10);
+  });
+
+  it("orders by the balanced rate, not by the sum of counts", () => {
+    const ordered = errorRates(
+      [runDetection(alwaysSilent), runDetection(honest), runDetection(alwaysChanged)],
+      [runFalsePositives(alwaysSilent), runFalsePositives(honest), runFalsePositives(alwaysChanged)],
+    );
+    expect(ordered.map((r) => r.subject)[0]).toBe("honest");
+    expect(ordered.every((r, i) => i === 0 || r.hter >= ordered[i - 1]!.hter)).toBe(true);
   });
 });

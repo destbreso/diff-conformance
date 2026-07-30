@@ -234,6 +234,50 @@ export function reportRoundTrip(results: ReadonlyArray<RoundTripResult>): string
 
 // -------------------------------------------------------------------- summary
 
+/** One subject's two error rates and their balanced summary. */
+export interface ErrorRates {
+  subject: string;
+  /** Real changes reported as nothing, over the detection probes. */
+  misses: number;
+  missRate: number;
+  /** Empty diffs reported as changes, over the identity probes. */
+  phantoms: number;
+  phantomRate: number;
+  /** Half total error rate: the mean of the two rates. */
+  hter: number;
+}
+
+/**
+ * The two error rates, as rates.
+ *
+ * Summing the raw counts is wrong and the first version of this report did it.
+ * The two suites have different numbers of probes, so a raw total weights each
+ * kind of error by how many probes happen to exist rather than by anything
+ * meaningful, and the ranking it produced was partly an artifact of that. Rates
+ * first, then their mean.
+ */
+export function errorRates(
+  detection: ReadonlyArray<DetectionResult>,
+  falsePositives: ReadonlyArray<FalsePositiveResult>,
+): ErrorRates[] {
+  return detection
+    .map((d) => {
+      const fp = falsePositives.find((f) => f.subject === d.subject);
+      const phantoms = fp?.falsePositives ?? 0;
+      const missRate = d.total > 0 ? d.misses / d.total : 0;
+      const phantomRate = fp && fp.total > 0 ? phantoms / fp.total : 0;
+      return {
+        subject: d.subject,
+        misses: d.misses,
+        missRate,
+        phantoms,
+        phantomRate,
+        hter: (missRate + phantomRate) / 2,
+      };
+    })
+    .sort((a, b) => a.hter - b.hter);
+}
+
 /**
  * The two detection tables read together.
  *
@@ -243,20 +287,21 @@ export function reportRoundTrip(results: ReadonlyArray<RoundTripResult>): string
  * useless, because it cannot be wrong about a real change and cannot be right
  * about an unchanged one. Only the pair of numbers distinguishes a library that
  * sees a type from one that merely always reports it.
+ *
+ * The summary column is the **half total error rate**, borrowed from biometrics,
+ * where these two errors are the false non-match rate and the false match rate.
+ * Biometrics usually quotes an equal error rate instead, the point where the two
+ * cross as a decision threshold sweeps, and that metric does not apply here:
+ * these libraries expose no threshold, so each one is a single operating point
+ * rather than a curve. HTER is what biometrics uses for exactly that situation.
  */
 export function reportWrongAnswers(
   detection: ReadonlyArray<DetectionResult>,
   falsePositives: ReadonlyArray<FalsePositiveResult>,
 ): string {
   if (detection.length === 0) return "";
-  const rows = detection
-    .map((d) => {
-      const fp = falsePositives.find((f) => f.subject === d.subject);
-      const misses = d.misses;
-      const phantom = fp?.falsePositives ?? 0;
-      return { subject: d.subject, misses, phantom, total: misses + phantom };
-    })
-    .sort((a, b) => a.total - b.total);
+  const rows = errorRates(detection, falsePositives);
+  const pct = (r: number) => `${(r * 100).toFixed(1)}%`;
 
   return [
     "## Both directions at once",
@@ -268,14 +313,33 @@ export function reportWrongAnswers(
     "right about an unchanged one.",
     "",
     table(
-      ["subject", "missed a real change", "reported a phantom one", "wrong answers"],
-      rows.map((r) => [r.subject, String(r.misses), String(r.phantom), String(r.total)]),
+      ["subject", "missed a real change", "reported a phantom one", "HTER"],
+      rows.map((r) => [
+        r.subject,
+        `${r.misses} (${pct(r.missRate)})`,
+        `${r.phantoms} (${pct(r.phantomRate)})`,
+        pct(r.hter),
+      ]),
     ),
     "",
-    "Ranked by the total, lowest first. The two columns are not interchangeable: a",
-    "miss stops a change from propagating, while a phantom patch in a sync loop is",
-    "an infinite loop and in an audit trail is a record of an edit that never",
-    "happened.",
+    "Ranked by HTER, lowest first. **Rates, not counts**: the two suites have",
+    "different numbers of probes, so adding the raw counts would weight each kind",
+    "of error by how many probes happen to exist rather than by anything about the",
+    "libraries.",
+    "",
+    "The name is borrowed from biometrics, where these are the false non-match and",
+    "false match rates and their mean is the half total error rate. The metric that",
+    "field usually quotes, the equal error rate, does not apply: an EER is the point",
+    "where the two rates cross as a decision threshold sweeps, and none of these",
+    "libraries has a threshold to sweep. Each is a single operating point. HTER is",
+    "what biometrics uses when the operating point is fixed.",
+    "",
+    "One thing HTER assumes that this domain does not: that the two errors cost the",
+    "same. A miss stops a change from propagating, while a phantom patch in a sync",
+    "loop is an infinite loop and in an audit trail is a record of an edit that",
+    "never happened. Weighting them properly needs a cost ratio, which is a",
+    "judgement about your pipeline rather than a measurement, so both rates stay",
+    "visible and you can apply your own.",
   ].join("\n");
 }
 
