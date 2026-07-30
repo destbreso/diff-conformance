@@ -25,6 +25,18 @@ class Vector {
   ) {}
 }
 
+/**
+ * One shared callback, used by both sides of the probes below.
+ *
+ * Deliberately the same reference rather than two separately-created closures.
+ * Two distinct closures are genuinely different objects, so a library that
+ * reports a change between them is not wrong, and a probe that called that a
+ * false positive would be unfair. Sharing the reference removes the ambiguity:
+ * the callback is identical by every available notion of sameness, so it is
+ * purely an obstacle, which is the thing being tested.
+ */
+const CALLBACK = (x: number): number => x + 1;
+
 // ---------------------------------------------------------------- detection
 
 export const CHANGE_PROBES: ReadonlyArray<ChangeProbe> = [
@@ -182,6 +194,16 @@ export const CHANGE_PROBES: ReadonlyArray<ChangeProbe> = [
     tags: ["json"],
   },
   {
+    id: "function-valued-property",
+    a: () => ({ n: 1, onSave: CALLBACK }),
+    b: () => ({ n: 2, onSave: CALLBACK }),
+    expectedToDiffer:
+      "the numeric field changed; the callback beside it is the same reference on both sides, so " +
+      "it is not the change but the obstacle, and a config object or a component's props " +
+      "routinely carries one",
+    tags: ["structural"],
+  },
+  {
     id: "cycle-value-change",
     a: () => {
       const o: Record<string, unknown> = { n: 1 };
@@ -236,6 +258,12 @@ export const IDENTITY_PROBES: ReadonlyArray<IdentityProbe> = [
       nested: { deep: { deeper: [null, true, "s"] } },
     }),
     tags: ["beyond-json"],
+  },
+  {
+    id: "function-valued-property",
+    about: "a document carrying a callback, the same reference on both sides",
+    make: () => ({ n: 1, onSave: CALLBACK }),
+    tags: ["structural"],
   },
   {
     id: "self-cycle",

@@ -13,6 +13,7 @@
 // fail, and the reports keep the column.
 
 import { performance } from "node:perf_hooks";
+import { inspect } from "node:util";
 
 import { CHANGE_PROBES, IDENTITY_PROBES, MOVE_PROBES } from "./cases.js";
 import type {
@@ -32,15 +33,21 @@ import type {
 
 const MAX_SAMPLE = 200;
 
+/**
+ * Render a patch for a report.
+ *
+ * Not `JSON.stringify`. A patch whose only operation sets a key to `undefined`
+ * serializes to `{}`, so the report printed "1 operation: {}" and the row read
+ * as a counting bug rather than as the finding it was. The same applies to a
+ * patch carrying a function, a Map, or a BigInt, all of which these libraries
+ * do emit. `inspect` shows what is actually there.
+ */
 function preview(patch: unknown): string {
   try {
-    const json = JSON.stringify(patch);
-    if (json === undefined) return String(patch);
-    return json.length > MAX_SAMPLE ? `${json.slice(0, MAX_SAMPLE)}...` : json;
+    const text = inspect(patch, { depth: 4, breakLength: Infinity, compact: true });
+    return text.length > MAX_SAMPLE ? `${text.slice(0, MAX_SAMPLE)}...` : text;
   } catch {
-    // Circular or BigInt-bearing output. Not a subject failure: some patches
-    // legitimately hold values JSON cannot print.
-    return "(unserializable patch)";
+    return "(patch could not be rendered)";
   }
 }
 

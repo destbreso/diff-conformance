@@ -44,17 +44,18 @@ change never propagates and nothing in the pipeline knows.
 | null-vs-undefined          | yes             | yes        | yes              | yes           | yes        | yes          | yes        |
 | nested-deep-change         | yes             | yes        | yes              | yes           | yes        | yes          | yes        |
 | empty-vs-missing-container | yes             | yes        | **MISSES**       | yes           | yes        | yes          | yes        |
+| function-valued-property   | yes             | yes        | yes              | yes           | yes        | yes          | yes        |
 | cycle-value-change         | throws          | throws     | throws           | **DIED**      | yes        | throws       | throws     |
 
 | subject          | misses   |
 | ---------------- | -------- |
-| fast-json-patch  | 10 of 20 |
-| just-diff        | 7 of 20  |
-| deep-object-diff | 13 of 20 |
-| jsondiffpatch    | 10 of 20 |
-| microdiff        | 8 of 20  |
-| json-diff-ts     | 2 of 20  |
-| rfc6902          | 12 of 20 |
+| fast-json-patch  | 10 of 21 |
+| just-diff        | 7 of 21  |
+| deep-object-diff | 13 of 21 |
+| jsondiffpatch    | 10 of 21 |
+| microdiff        | 8 of 21  |
+| json-diff-ts     | 2 of 21  |
+| rfc6902          | 12 of 21 |
 
 <details><summary>Why each pair is genuinely different</summary>
 
@@ -77,6 +78,7 @@ change never propagates and nothing in the pipeline knows.
 - `null-vs-undefined`: null is a value and undefined is the absence of one
 - `nested-deep-change`: a leaf five levels down changed
 - `empty-vs-missing-container`: an empty array is not an empty object
+- `function-valued-property`: the numeric field changed; the callback beside it is the same reference on both sides, so it is not the change but the obstacle, and a config object or a component's props routinely carries one
 - `cycle-value-change`: same shape, and the one non-cyclic field differs
 
 </details>
@@ -92,44 +94,45 @@ In state sync it is an infinite loop, because every poll produces a patch that
 produces a write that produces a patch. In an audit trail it is a permanent
 record of edits nobody made.
 
-| identical values | fast-json-patch | just-diff | deep-object-diff | jsondiffpatch | microdiff | json-diff-ts | rfc6902 |
-| ---------------- | --------------- | --------- | ---------------- | ------------- | --------- | ------------ | ------- |
-| plain-object     | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
-| array            | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
-| empty-containers | ok              | ok        | ok               | ok            | ok        | **FALSE +**  | ok      |
-| map              | ok              | ok        | ok               | ok            | ok        | **FALSE +**  | ok      |
-| set              | ok              | ok        | ok               | ok            | ok        | **FALSE +**  | ok      |
-| typed-array      | ok              | ok        | ok               | ok            | ok        | **FALSE +**  | ok      |
-| date             | **FALSE +**     | ok        | ok               | ok            | ok        | ok           | ok      |
-| regexp           | ok              | ok        | ok               | **FALSE +**   | ok        | **FALSE +**  | ok      |
-| bigint           | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
-| class-instance   | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
-| mixed-document   | **FALSE +**     | ok        | ok               | **FALSE +**   | ok        | **FALSE +**  | ok      |
-| self-cycle       | throws          | throws    | throws           | **DIED**      | ok        | throws       | throws  |
-| shared-reference | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
+| identical values         | fast-json-patch | just-diff | deep-object-diff | jsondiffpatch | microdiff | json-diff-ts | rfc6902 |
+| ------------------------ | --------------- | --------- | ---------------- | ------------- | --------- | ------------ | ------- |
+| plain-object             | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
+| array                    | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
+| empty-containers         | ok              | ok        | ok               | ok            | ok        | **FALSE +**  | ok      |
+| map                      | ok              | ok        | ok               | ok            | ok        | **FALSE +**  | ok      |
+| set                      | ok              | ok        | ok               | ok            | ok        | **FALSE +**  | ok      |
+| typed-array              | ok              | ok        | ok               | ok            | ok        | **FALSE +**  | ok      |
+| date                     | **FALSE +**     | ok        | ok               | ok            | ok        | ok           | ok      |
+| regexp                   | ok              | ok        | ok               | **FALSE +**   | ok        | **FALSE +**  | ok      |
+| bigint                   | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
+| class-instance           | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
+| mixed-document           | **FALSE +**     | ok        | ok               | **FALSE +**   | ok        | **FALSE +**  | ok      |
+| function-valued-property | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
+| self-cycle               | throws          | throws    | throws           | **DIED**      | ok        | throws       | throws  |
+| shared-reference         | ok              | ok        | ok               | ok            | ok        | ok           | ok      |
 
 | subject          | false positives |
 | ---------------- | --------------- |
-| fast-json-patch  | 2 of 13         |
-| just-diff        | 0 of 13         |
-| deep-object-diff | 0 of 13         |
-| jsondiffpatch    | 2 of 13         |
-| microdiff        | 0 of 13         |
-| json-diff-ts     | 6 of 13         |
-| rfc6902          | 0 of 13         |
+| fast-json-patch  | 2 of 14         |
+| just-diff        | 0 of 14         |
+| deep-object-diff | 0 of 14         |
+| jsondiffpatch    | 2 of 14         |
+| microdiff        | 0 of 14         |
+| json-diff-ts     | 6 of 14         |
+| rfc6902          | 0 of 14         |
 
 What they actually emit for two equal values:
 
-- **fast-json-patch** on `date` (24 operations): `[{"op":"add","path":"/v/0","value":"2"},{"op":"add","path":"/v/1","value":"0"},{"op":"add","path":"/v/2","value":"2"},{"op":"add","path":"/v/3","value":"0"},{"op":"add","path":"/v/4","value":"-"},{"op...`
-- **fast-json-patch** on `mixed-document` (24 operations): `[{"op":"add","path":"/at/0","value":"2"},{"op":"add","path":"/at/1","value":"0"},{"op":"add","path":"/at/2","value":"2"},{"op":"add","path":"/at/3","value":"1"},{"op":"add","path":"/at/4","value":"-"}...`
-- **jsondiffpatch** on `regexp` (1 operations): `{"v":["/ab+c/gi","/ab+c/gi"]}`
-- **jsondiffpatch** on `mixed-document` (1 operations): `{"pattern":["/^x/i","/^x/i"]}`
-- **json-diff-ts** on `empty-containers` (2 operations): `[{"type":"UPDATE","key":"m","value":{},"oldValue":{}},{"type":"UPDATE","key":"s","value":{},"oldValue":{}}]`
-- **json-diff-ts** on `map` (1 operations): `[{"type":"UPDATE","key":"v","value":{},"oldValue":{}}]`
-- **json-diff-ts** on `set` (1 operations): `[{"type":"UPDATE","key":"v","value":{},"oldValue":{}}]`
-- **json-diff-ts** on `typed-array` (1 operations): `[{"type":"UPDATE","key":"v","value":{"0":1,"1":2,"2":3},"oldValue":{"0":1,"1":2,"2":3}}]`
-- **json-diff-ts** on `regexp` (1 operations): `[{"type":"UPDATE","key":"v","value":{},"oldValue":{}}]`
-- **json-diff-ts** on `mixed-document` (4 operations): `[{"type":"UPDATE","key":"tags","value":{},"oldValue":{}},{"type":"UPDATE","key":"index","value":{},"oldValue":{}},{"type":"UPDATE","key":"bytes","value":{"0":9,"1":8,"2":7},"oldValue":{"0":9,"1":8,"2"...`
+- **fast-json-patch** on `date` (24 operations): `[ { op: 'add', path: '/v/0', value: '2' }, { op: 'add', path: '/v/1', value: '0' }, { op: 'add', path: '/v/2', value: '2' }, { op: 'add', path: '/v/3', value: '0' }, { op: 'add', path: '/v/4', value: ...`
+- **fast-json-patch** on `mixed-document` (24 operations): `[ { op: 'add', path: '/at/0', value: '2' }, { op: 'add', path: '/at/1', value: '0' }, { op: 'add', path: '/at/2', value: '2' }, { op: 'add', path: '/at/3', value: '1' }, { op: 'add', path: '/at/4', va...`
+- **jsondiffpatch** on `regexp` (1 operations): `{ v: [ '/ab+c/gi', '/ab+c/gi' ] }`
+- **jsondiffpatch** on `mixed-document` (1 operations): `{ pattern: [ '/^x/i', '/^x/i' ] }`
+- **json-diff-ts** on `empty-containers` (2 operations): `[ { type: 'UPDATE', key: 'm', value: Map(0) {}, oldValue: Map(0) {} }, { type: 'UPDATE', key: 's', value: Set(0) {}, oldValue: Set(0) {} } ]`
+- **json-diff-ts** on `map` (1 operations): `[ { type: 'UPDATE', key: 'v', value: Map(2) { 'k' => 1, 'j' => { deep: true } }, oldValue: Map(2) { 'k' => 1, 'j' => { deep: true } } } ]`
+- **json-diff-ts** on `set` (1 operations): `[ { type: 'UPDATE', key: 'v', value: Set(3) { 1, 2, 3 }, oldValue: Set(3) { 1, 2, 3 } } ]`
+- **json-diff-ts** on `typed-array` (1 operations): `[ { type: 'UPDATE', key: 'v', value: Uint8Array(3) [ 1, 2, 3 ], oldValue: Uint8Array(3) [ 1, 2, 3 ] } ]`
+- **json-diff-ts** on `regexp` (1 operations): `[ { type: 'UPDATE', key: 'v', value: /ab+c/gi, oldValue: /ab+c/gi } ]`
+- **json-diff-ts** on `mixed-document` (4 operations): `[ { type: 'UPDATE', key: 'tags', value: Set(2) { 'a', 'b' }, oldValue: Set(2) { 'a', 'b' } }, { type: 'UPDATE', key: 'index', value: Map(1) { 'k' => [ 1, 2, 3 ] }, oldValue: Map(1) { 'k' => [ 1, 2, 3 ...`
 
 ## Both directions at once
 
@@ -141,13 +144,13 @@ right about an unchanged one.
 
 | subject          | missed a real change | reported a phantom one | HTER  |
 | ---------------- | -------------------- | ---------------------- | ----- |
-| just-diff        | 7 (35.0%)            | 0 (0.0%)               | 17.5% |
-| microdiff        | 8 (40.0%)            | 0 (0.0%)               | 20.0% |
-| json-diff-ts     | 2 (10.0%)            | 6 (46.2%)              | 28.1% |
-| rfc6902          | 12 (60.0%)           | 0 (0.0%)               | 30.0% |
-| deep-object-diff | 13 (65.0%)           | 0 (0.0%)               | 32.5% |
-| fast-json-patch  | 10 (50.0%)           | 2 (15.4%)              | 32.7% |
-| jsondiffpatch    | 10 (50.0%)           | 2 (15.4%)              | 32.7% |
+| just-diff        | 7 (33.3%)            | 0 (0.0%)               | 16.7% |
+| microdiff        | 8 (38.1%)            | 0 (0.0%)               | 19.0% |
+| json-diff-ts     | 2 (9.5%)             | 6 (42.9%)              | 26.2% |
+| rfc6902          | 12 (57.1%)           | 0 (0.0%)               | 28.6% |
+| fast-json-patch  | 10 (47.6%)           | 2 (14.3%)              | 31.0% |
+| deep-object-diff | 13 (61.9%)           | 0 (0.0%)               | 31.0% |
+| jsondiffpatch    | 10 (47.6%)           | 2 (14.3%)              | 31.0% |
 
 Ranked by HTER, lowest first. **Rates, not counts**: the two suites have
 different numbers of probes, so adding the raw counts would weight each kind
@@ -205,22 +208,25 @@ trivially restores nothing and counting that twice would double one bug.
 
 | subject         | restored | wrong | threw |
 | --------------- | -------- | ----- | ----- |
-| fast-json-patch | 5        | 3     | 1     |
-| jsondiffpatch   | 7        | 2     | 0     |
-| json-diff-ts    | 16       | 1     | 0     |
-| rfc6902         | 6        | 1     | 0     |
+| fast-json-patch | 5        | 4     | 1     |
+| jsondiffpatch   | 8        | 2     | 0     |
+| json-diff-ts    | 16       | 1     | 1     |
+| rfc6902         | 6        | 1     | 1     |
 
 Where the round trip did not close:
 
-- **fast-json-patch** on `typed-array-element` (wrong): {"v":{"0":1,"1":9,"2":3}}
-- **fast-json-patch** on `date-change` (wrong): {"v":"2020-01-01T00:00:00.000Z"}
+- **fast-json-patch** on `typed-array-element` (wrong): { v: { '0': 1, '1': 9, '2': 3 } }
+- **fast-json-patch** on `date-change` (wrong): { v: '2020-01-01T00:00:00.000Z' }
 - **fast-json-patch** on `bigint-change` (threw): Do not know how to serialize a BigInt
 - **fast-json-patch** on `null-vs-undefined` (wrong): {}
-- **jsondiffpatch** on `typed-array-element` (wrong): {"v":{"0":1,"1":9,"2":3}}
+- **fast-json-patch** on `function-valued-property` (wrong): { n: 2 }
+- **jsondiffpatch** on `typed-array-element` (wrong): { v: { '0': 1, '1': 9, '2': 3 } }
 - **jsondiffpatch** on `null-vs-undefined` (wrong): {}
 - **jsondiffpatch** on `cycle-value-change` (crashed): the child process died, in practice by exhausting the heap
 - **json-diff-ts** on `null-vs-undefined` (wrong): {}
+- **json-diff-ts** on `function-valued-property` (threw): (x) => x + 1 could not be cloned.
 - **rfc6902** on `null-vs-undefined` (wrong): {}
+- **rfc6902** on `function-valued-property` (threw): (x) => x + 1 could not be cloned.
 
 No applier, so not measured: just-diff, deep-object-diff, microdiff.
 
@@ -237,10 +243,10 @@ rest of the field on the same inputs.
 
 | subject          | depth exponent | width exponent |
 | ---------------- | -------------- | -------------- |
-| fast-json-patch  | 0.98 (r2 1.00) | 0.68 (r2 0.87) |
-| just-diff        | 1.48 (r2 0.99) | 0.88 (r2 0.98) |
-| deep-object-diff | 0.85 (r2 0.97) | 0.70 (r2 0.95) |
-| jsondiffpatch    | 0.85 (r2 0.99) | 1.33 (r2 0.95) |
-| microdiff        | 1.20 (r2 0.99) | 0.73 (r2 0.96) |
-| json-diff-ts     | 1.31 (r2 0.99) | 0.87 (r2 0.98) |
+| fast-json-patch  | 0.95 (r2 0.99) | 0.64 (r2 0.87) |
+| just-diff        | 1.43 (r2 0.99) | 0.86 (r2 0.98) |
+| deep-object-diff | 0.93 (r2 1.00) | 0.70 (r2 0.94) |
+| jsondiffpatch    | 0.87 (r2 0.98) | 1.33 (r2 0.95) |
+| microdiff        | 1.18 (r2 1.00) | 0.75 (r2 0.96) |
+| json-diff-ts     | 1.30 (r2 0.99) | 0.87 (r2 0.99) |
 | rfc6902          | **DIED**       | **DIED**       |
