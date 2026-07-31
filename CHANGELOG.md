@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here.
 
+## 0.2.0
+
+The depth axis was too short to see anything.
+
+`DEPTH_SIZES` stopped at 512, and an engine whose memory is quadratic in depth
+looks perfectly linear across that range. The suite certified a 1.00 depth
+exponent for a subject that in fact needs 2.6 GB of heap at sixteen thousand
+levels and dies at twenty thousand. A measuring range that excludes the failure
+cannot report the failure, which is the same defect this harness exists to find
+in other people's testing.
+
+Depth sizes are now [64, 256, 1024, 4096, 8192]. Every recursive implementation
+in the field throws `RangeError` before the last two, and the table records that
+instead of hiding it.
+
 ## 0.1.0
 
 First release. Five suites over seven adapters, 33 tests.

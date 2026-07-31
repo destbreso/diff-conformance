@@ -322,7 +322,14 @@ export function equals(x: unknown, y: unknown, depth = 0): boolean {
 
 // -------------------------------------------------------------------- scaling
 
-export const DEPTH_SIZES = [32, 64, 128, 256, 512] as const;
+// Log-spaced and deep enough to see a superlinear term.
+//
+// These used to stop at 512, and 512 is not deep enough to catch anything: a
+// diff whose MEMORY is quadratic in depth looks perfectly linear across this
+// axis until a few thousand levels, so the suite reported a clean 1.00 exponent
+// for an engine that exhausts a multi-gigabyte heap at twenty thousand. An
+// instrument whose range excludes the failure cannot report the failure.
+export const DEPTH_SIZES = [64, 256, 1024, 4096, 8192] as const;
 export const WIDTH_SIZES = [250, 500, 1000, 2000, 4000] as const;
 
 /** A chain of nested objects `n` levels deep, with one changed leaf. */

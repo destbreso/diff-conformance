@@ -241,12 +241,12 @@ five noisy points on one machine, so read an order of magnitude, not a ranking.
 expired, which is a measurement rather than a gap: it is far slower than the
 rest of the field on the same inputs.
 
-| subject          | depth exponent | width exponent |
-| ---------------- | -------------- | -------------- |
-| fast-json-patch  | 0.87 (r2 0.98) | 0.66 (r2 0.90) |
-| just-diff        | 1.42 (r2 0.99) | 0.88 (r2 0.98) |
-| deep-object-diff | 0.85 (r2 0.97) | 0.73 (r2 0.95) |
-| jsondiffpatch    | 0.90 (r2 1.00) | 1.33 (r2 0.96) |
-| microdiff        | 1.19 (r2 1.00) | 0.75 (r2 0.97) |
-| json-diff-ts     | 1.35 (r2 1.00) | 0.92 (r2 0.98) |
-| rfc6902          | **DIED**       | **DIED**       |
+| subject          | depth exponent                  | width exponent |
+| ---------------- | ------------------------------- | -------------- |
+| fast-json-patch  | 0.67 (r2 0.91) (failed at 8192) | 0.59 (r2 0.91) |
+| just-diff        | 1.63 (r2 1.00) (failed at 4096) | 0.88 (r2 0.99) |
+| deep-object-diff | 1.16 (r2 1.00) (failed at 4096) | 0.74 (r2 0.95) |
+| jsondiffpatch    | 0.75 (r2 0.95) (failed at 4096) | 1.36 (r2 0.95) |
+| microdiff        | 1.43 (r2 0.98) (failed at 4096) | 0.76 (r2 0.97) |
+| json-diff-ts     | 1.51 (r2 1.00) (failed at 4096) | 0.87 (r2 0.98) |
+| rfc6902          | **DIED**                        | **DIED**       |

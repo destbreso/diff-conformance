@@ -93,6 +93,14 @@ specifically the keyed collections that vanish.
 | `round-trip` | does applying the patch give the right value? | a wrong or unpatchable result |
 | `scaling` | how does cost grow with depth and width? | superlinear growth, or dying |
 
+**The depth axis reaches 8,192.** It used to stop at 512, and that is not deep
+enough to catch anything: an engine whose memory is quadratic in depth looks
+perfectly linear up to a few thousand levels, so the suite certified a 1.00 depth
+exponent for a subject that exhausts a multi-gigabyte heap at twenty thousand.
+A range that excludes the failure cannot report the failure. At the current
+depths every recursive implementation in the field throws `RangeError` before the
+last two sizes, which the table records rather than hides.
+
 Default is the first three. `all` runs everything.
 
 **Throwing is never a failure.** A library that refuses a cyclic input is telling
