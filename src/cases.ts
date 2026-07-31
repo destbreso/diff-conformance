@@ -218,6 +218,35 @@ export const CHANGE_PROBES: ReadonlyArray<ChangeProbe> = [
     expectedToDiffer: "same shape, and the one non-cyclic field differs",
     tags: ["structural"],
   },
+  {
+    id: "shared-reference-changed",
+    a: () => {
+      const shared = { x: 1 };
+      return { p: shared, q: shared };
+    },
+    b: () => {
+      const shared = { x: 2 };
+      return { p: shared, q: shared };
+    },
+    expectedToDiffer:
+      "the same object is reachable by two paths and its field changed, so BOTH paths " +
+      "changed; a patch that mentions only one of them, applied, gives a document that " +
+      "is not the target",
+    tags: ["structural"],
+  },
+  {
+    id: "map-entry-inserted-before",
+    a: () => new Map<string, unknown>([["b", 1]]),
+    b: () => new Map<string, unknown>([
+      ["a", 0],
+      ["b", 1],
+    ]),
+    expectedToDiffer:
+      "an entry was inserted ahead of an existing one, and a Map remembers insertion " +
+      "order, so the two Maps are different values; `set` can only append, which is what " +
+      "makes this one worth asking about",
+    tags: ["beyond-json"],
+  },
 ];
 
 // ----------------------------------------------------------- false positives

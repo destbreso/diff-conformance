@@ -1,8 +1,3 @@
-# The field, measured
-
-Regenerate with `npx diff-conformance all` against whatever you have installed.
-Every number here came from that command on one machine; nothing is transcribed by hand.
-
 ## Subjects
 
 | subject          | version                | patch format | ships an applier |
@@ -46,16 +41,18 @@ change never propagates and nothing in the pipeline knows.
 | empty-vs-missing-container | yes             | yes        | **MISSES**       | yes           | yes        | yes          | yes        |
 | function-valued-property   | yes             | yes        | yes              | yes           | yes        | yes          | yes        |
 | cycle-value-change         | throws          | throws     | throws           | **DIED**      | yes        | throws       | throws     |
+| shared-reference-changed   | yes             | yes        | yes              | yes           | yes        | yes          | yes        |
+| map-entry-inserted-before  | **MISSES**      | **MISSES** | **MISSES**       | **MISSES**    | **MISSES** | yes          | **MISSES** |
 
 | subject          | misses   |
 | ---------------- | -------- |
-| fast-json-patch  | 10 of 21 |
-| just-diff        | 7 of 21  |
-| deep-object-diff | 13 of 21 |
-| jsondiffpatch    | 10 of 21 |
-| microdiff        | 8 of 21  |
-| json-diff-ts     | 2 of 21  |
-| rfc6902          | 12 of 21 |
+| fast-json-patch  | 11 of 23 |
+| just-diff        | 8 of 23  |
+| deep-object-diff | 14 of 23 |
+| jsondiffpatch    | 11 of 23 |
+| microdiff        | 9 of 23  |
+| json-diff-ts     | 2 of 23  |
+| rfc6902          | 13 of 23 |
 
 <details><summary>Why each pair is genuinely different</summary>
 
@@ -80,6 +77,8 @@ change never propagates and nothing in the pipeline knows.
 - `empty-vs-missing-container`: an empty array is not an empty object
 - `function-valued-property`: the numeric field changed; the callback beside it is the same reference on both sides, so it is not the change but the obstacle, and a config object or a component's props routinely carries one
 - `cycle-value-change`: same shape, and the one non-cyclic field differs
+- `shared-reference-changed`: the same object is reachable by two paths and its field changed, so BOTH paths changed; a patch that mentions only one of them, applied, gives a document that is not the target
+- `map-entry-inserted-before`: an entry was inserted ahead of an existing one, and a Map remembers insertion order, so the two Maps are different values; `set` can only append, which is what makes this one worth asking about
 
 </details>
 
@@ -144,13 +143,13 @@ right about an unchanged one.
 
 | subject          | missed a real change | reported a phantom one | HTER  |
 | ---------------- | -------------------- | ---------------------- | ----- |
-| just-diff        | 7 (33.3%)            | 0 (0.0%)               | 16.7% |
-| microdiff        | 8 (38.1%)            | 0 (0.0%)               | 19.0% |
-| json-diff-ts     | 2 (9.5%)             | 6 (42.9%)              | 26.2% |
-| rfc6902          | 12 (57.1%)           | 0 (0.0%)               | 28.6% |
-| fast-json-patch  | 10 (47.6%)           | 2 (14.3%)              | 31.0% |
-| deep-object-diff | 13 (61.9%)           | 0 (0.0%)               | 31.0% |
-| jsondiffpatch    | 10 (47.6%)           | 2 (14.3%)              | 31.0% |
+| just-diff        | 8 (34.8%)            | 0 (0.0%)               | 17.4% |
+| microdiff        | 9 (39.1%)            | 0 (0.0%)               | 19.6% |
+| json-diff-ts     | 2 (8.7%)             | 6 (42.9%)              | 25.8% |
+| rfc6902          | 13 (56.5%)           | 0 (0.0%)               | 28.3% |
+| deep-object-diff | 14 (60.9%)           | 0 (0.0%)               | 30.4% |
+| fast-json-patch  | 11 (47.8%)           | 2 (14.3%)              | 31.1% |
+| jsondiffpatch    | 11 (47.8%)           | 2 (14.3%)              | 31.1% |
 
 Ranked by HTER, lowest first. **Rates, not counts**: the two suites have
 different numbers of probes, so adding the raw counts would weight each kind
@@ -208,10 +207,10 @@ trivially restores nothing and counting that twice would double one bug.
 
 | subject         | restored | wrong | threw |
 | --------------- | -------- | ----- | ----- |
-| fast-json-patch | 5        | 4     | 1     |
-| jsondiffpatch   | 8        | 2     | 0     |
-| json-diff-ts    | 16       | 1     | 1     |
-| rfc6902         | 6        | 1     | 1     |
+| fast-json-patch | 6        | 4     | 1     |
+| jsondiffpatch   | 9        | 2     | 0     |
+| json-diff-ts    | 17       | 2     | 1     |
+| rfc6902         | 7        | 1     | 1     |
 
 Where the round trip did not close:
 
@@ -225,6 +224,7 @@ Where the round trip did not close:
 - **jsondiffpatch** on `cycle-value-change` (crashed): the child process died, in practice by exhausting the heap
 - **json-diff-ts** on `null-vs-undefined` (wrong): {}
 - **json-diff-ts** on `function-valued-property` (threw): (x) => x + 1 could not be cloned.
+- **json-diff-ts** on `map-entry-inserted-before` (wrong): Map(1) { 'b' => 1, '$root': Map(2) { 'a' => 0, 'b' => 1 } }
 - **rfc6902** on `null-vs-undefined` (wrong): {}
 - **rfc6902** on `function-valued-property` (threw): (x) => x + 1 could not be cloned.
 
@@ -243,10 +243,10 @@ rest of the field on the same inputs.
 
 | subject          | depth exponent | width exponent |
 | ---------------- | -------------- | -------------- |
-| fast-json-patch  | 0.95 (r2 0.99) | 0.64 (r2 0.87) |
-| just-diff        | 1.43 (r2 0.99) | 0.86 (r2 0.98) |
-| deep-object-diff | 0.93 (r2 1.00) | 0.70 (r2 0.94) |
-| jsondiffpatch    | 0.87 (r2 0.98) | 1.33 (r2 0.95) |
-| microdiff        | 1.18 (r2 1.00) | 0.75 (r2 0.96) |
-| json-diff-ts     | 1.30 (r2 0.99) | 0.87 (r2 0.99) |
+| fast-json-patch  | 0.87 (r2 0.98) | 0.66 (r2 0.90) |
+| just-diff        | 1.42 (r2 0.99) | 0.88 (r2 0.98) |
+| deep-object-diff | 0.85 (r2 0.97) | 0.73 (r2 0.95) |
+| jsondiffpatch    | 0.90 (r2 1.00) | 1.33 (r2 0.96) |
+| microdiff        | 1.19 (r2 1.00) | 0.75 (r2 0.97) |
+| json-diff-ts     | 1.35 (r2 1.00) | 0.92 (r2 0.98) |
 | rfc6902          | **DIED**       | **DIED**       |
