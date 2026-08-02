@@ -4,9 +4,48 @@ A correctness harness for JavaScript structural diff libraries. It measures what
 a diff actually reports, in both directions, against whatever supported packages
 you have installed. Nothing is bundled and nothing is pinned.
 
+Of the seven packages it has adapters for, three report a change between two
+values that are structurally identical.
+
 ```bash
 npx diff-conformance all
 ```
+
+## What this is
+
+If you have not had to pick a diff library before, here is the situation this
+exists for.
+
+A **structural diff** takes two values and reports what changed between them.
+Not two files line by line: two live JavaScript values, node by node, so that
+"the `score` field of the third row went from 7 to 9" comes back as one small
+instruction rather than as a rewritten document. That list of instructions is a
+**patch**, and a patch is what a collaborative editor sends over a socket, what
+an undo stack holds, what a change log records, and what a sync loop inspects on
+every poll to decide whether it has anything to send at all.
+
+There are more of these on npm than anyone needs, seven of them popular enough
+to have an adapter here, and they are not variations on a theme. They disagree
+about what a value *is*: a `Date`, a `Map` used as an index, a `Set` of tags, a
+`BigInt` id, a `RegExp` in a rules config, an instance of your own class, a typed
+array, an object that contains itself, the same object reachable by two paths.
+Each of those is either handled, silently flattened, or fatal, and which one you
+get depends on the package. They disagree about how to say what changed, too:
+this harness has to read five mutually incompatible patch shapes, an RFC 6902
+operation list, a flat list in the library's own shape, an object mirroring the
+input whose leaves are the changes, a delta with sigil keys and array tags, and a
+recursive tree of change nodes. So the choice is a real engineering decision, and
+it cannot be made by reading the seven READMEs, because each of them documents
+the cases it gets right.
+
+**A harness is the instrument, not the finding.** This package does not diff
+anything. It holds the probes, the rule for counting operations inside each of
+those five formats, the process isolation and the report. You point it at
+whichever libraries you have installed and it prints the table. It has no
+favorite: the default panel is the seven popular npm packages, my own diff
+implementation is not one of them, and it enters through the same
+`defineSubject` door as anybody else's, because a comparison whose default
+configuration includes the comparison author's product is an advertisement.
 
 ## The premise
 
@@ -19,8 +58,82 @@ of the two. A phantom patch in a state-sync loop is an infinite loop, because
 every poll produces a patch that produces a write that produces a patch. In an
 audit trail it is a permanent record of edits nobody made.
 
-Three of the seven most-used packages emit a patch for two values that are
-structurally identical. Including the most downloaded one in the field.
+That is not a rare corner. Three of the seven most-used packages emit a patch
+for two values that are structurally identical, including the most downloaded
+one in the field, and the tables below name them.
+
+## Install
+
+```bash
+npm install --save-dev diff-conformance
+```
+
+Node 18+. The subjects are not dependencies of this package, so install
+whichever ones you want measured:
+
+```bash
+npm i -D fast-json-patch just-diff deep-object-diff jsondiffpatch microdiff json-diff-ts rfc6902
+```
+
+Adapters load dynamically and are skipped if the package is not installed, so
+you can measure one library without installing seven, and the report names what
+it did not measure. A report that hides its own gaps is worse than no report.
+
+## Use
+
+```bash
+npx diff-conformance                                # detection, false positives, moves
+npx diff-conformance all                            # adds round trip and scaling
+npx diff-conformance detection round-trip           # pick suites by name
+npx diff-conformance all --only microdiff,rfc6902   # pick subjects by name
+npx diff-conformance --list                         # what was found, and at which version
+```
+
+The report is markdown on stdout and progress goes to stderr, so
+`npx diff-conformance all > report.md` gives you a file you can commit and diff
+against the next run. Color is applied only when stdout is a terminal, so a
+piped report has no escape codes in it.
+
+`--no-isolate` runs every subject in this process. It is faster, and a subject
+that exhausts the heap takes the whole run down with it, so the flag is for
+debugging rather than for reports.
+
+## Where this earns its place
+
+**Choosing a diff for a state-sync or collaborative-editing loop.** The column
+that decides this is the one nobody publishes. A library that emits a patch for
+two equal documents turns a poll into a write, and the write into the next
+patch, and no amount of detection coverage saves you from that.
+
+**Storing patches as history: audit logs, undo stacks, event streams.** Two of
+the suites are about exactly this. A phantom operation becomes a permanent
+record of an edit nobody made, and the round trip is the only check that reads
+what a patch *says* rather than how big it is. Four of the seven ship an applier
+and are measured on it; the other three are skipped rather than failed, because
+shipping a diff without a patcher is a legitimate scope decision.
+
+**Your documents are not plain JSON.** Dates out of a database driver, a `Map`
+used as an index, a `Set` of tags, `BigInt` ids, class instances out of an ORM,
+typed arrays. This is where the field diverges most and where a README is least
+likely to tell you the truth, because the failure is silence rather than an
+error.
+
+**Bandwidth matters, so patch size matters.** Forty integers rotated by one is
+either a single move or forty replacements depending on the library. The moves
+suite keeps `ideal` and `positional` in separate columns, because emitting the
+positional patch is a scope decision and not a defect, and you should be able to
+tell which one you are buying.
+
+**You maintain a diff, a patcher or a serializer.** `defineSubject` puts your
+implementation under the same 23 change probes, 14 identity probes and 5 move
+probes as the field, and every probe ships the sentence that says why its pair
+genuinely differs, so an unfair probe is unfair in public.
+
+**You are pinning or upgrading a diff dependency.** The report resolves and
+prints the version of every subject and is produced by a command rather than
+typed by hand, so two reports read against each other say what an upgrade
+actually changed. Nothing is pinned here on purpose: the thing being measured is
+whatever you have installed.
 
 ## What it found
 
@@ -47,7 +160,7 @@ single operating point rather than a curve. HTER is what biometrics uses when
 the operating point is fixed.
 
 Read the first column alone and `json-diff-ts` is far and away the best in the
-field: 2 misses where everyone else has 7 to 13. It is the only subject that
+field: 2 misses where everyone else has 8 to 14. It is the only subject that
 sees a change inside a `Map` or a `Set`.
 
 It does not see them. Handed two **identical** Maps it reports a change too:
@@ -77,11 +190,47 @@ Passing the *same* instance twice returns `[]`, so this only appears with
 distinct-but-equal Dates, which is exactly what deserializing the same document
 twice gives you.
 
-**Nobody handles `Map` or `Set`.** All seven report nothing for a changed Map
-value, an added Set member, or a swapped one. In a JSON-model walker a `Map`
-presents no enumerable properties, so it looks like `{}` and a real change is
-silently dropped. Typed arrays are fine, since they are indexable; it is
+**Nobody reads inside a `Map` or a `Set`.** Six of the seven report nothing at
+all for a changed Map value, an added Set member, or a swapped one. In a
+JSON-model walker a `Map` presents no enumerable properties, so it looks like
+`{}` and a real change is silently dropped. The seventh reports UPDATE on the
+containing key whether anything changed or not, which is the same blindness with
+the opposite output. Typed arrays are fine, since they are indexable; it is
 specifically the keyed collections that vanish.
+
+## When not to use this
+
+Both ends, because a report that only names where it wins is advertising.
+
+**You want to know which library is fastest.** This is not a speed benchmark.
+The scaling suite fits an exponent through five noisy points on one machine and
+prints the r-squared beside it precisely so that you read an order of magnitude
+rather than a ranking. If throughput is your question, write a timing benchmark
+with warm-up, repeated trials and a confidence interval, and ask this one only
+whether the answers were right.
+
+**You diff plain JSON and it already works.** Most of what fails here fails
+outside the JSON model. If your documents come out of `JSON.parse` and stay that
+way, with no Dates, no Maps, no class instances and no cycles, the field mostly
+agrees with itself, and a handful of assertions over your own real documents
+will tell you more than a conformance run will.
+
+**Your question is "are these two the same?" rather than "what changed?"** Then
+a deep-equality check or a content hash answers it directly, with fewer moving
+parts and none of the failure modes catalogued above. A diff is the expensive
+way to compute a boolean.
+
+**You need a diff, not a harness.** This package deliberately ships no diff of
+its own. Install a subject: `rfc6902`, the only one whose whole purpose is the
+RFC, if that is the format you have to produce; `jsondiffpatch`, the only one
+with move detection out of the box; `microdiff` if your inputs can be cyclic,
+since it is the only one of the seven that survives that. The tables here are
+how you choose between them, not a substitute for choosing.
+
+**You want a certificate.** The probes are 23, 14 and 5, chosen because they are
+where this field breaks rather than to cover a specification. A subject that
+scores well has passed the probes that exist, and probes get added when
+something slips past. Treat a clean row as evidence, not as a guarantee.
 
 ## The suites
 
@@ -93,13 +242,13 @@ specifically the keyed collections that vanish.
 | `round-trip` | does applying the patch give the right value? | a wrong or unpatchable result |
 | `scaling` | how does cost grow with depth and width? | superlinear growth, or dying |
 
-**The depth axis reaches 8,192.** It used to stop at 512, and that is not deep
-enough to catch anything: an engine whose memory is quadratic in depth looks
-perfectly linear up to a few thousand levels, so the suite certified a 1.00 depth
-exponent for a subject that exhausts a multi-gigabyte heap at twenty thousand.
-A range that excludes the failure cannot report the failure. At the current
-depths every recursive implementation in the field throws `RangeError` before the
-last two sizes, which the table records rather than hides.
+**The depth axis reaches 8,192, the width axis 4,000.** Depth is where the range
+has to be generous: an engine whose memory is quadratic in depth looks perfectly
+linear for a few thousand levels, so a shorter axis certifies a 1.00 depth
+exponent for a subject that exhausts a multi-gigabyte heap at twenty thousand. A
+range that excludes the failure cannot report the failure. At these depths every
+recursive implementation in the field throws `RangeError` before the last two
+sizes, which the table records rather than hides.
 
 Default is the first three. `all` runs everything.
 
@@ -125,11 +274,11 @@ seven subjects, `json-diff-ts` gets the second one wrong.
 ## Two things the harness had to get right first
 
 **Operations are counted per format, not uniformly.** These libraries emit five
-incompatible shapes for the same idea: a flat operation list, an object
-mirroring the input whose leaves are the changes, a delta with sigil keys and
-array tags, and a recursive changes tree. Counting top-level entries scored a
-four-change patch as one operation in the audit that led to this tool. Each
-format has its own extractor, checked against real output.
+incompatible shapes for the same idea: an RFC 6902 operation list, a flat list
+of operations in the library's own shape, an object mirroring the input whose
+leaves are the changes, a delta with sigil keys and array tags, and a recursive
+changes tree. Counting top-level entries scores a four-change mirror patch as
+one operation. Each format has its own extractor, checked against real output.
 
 **Subjects run in a capped child process.** `jsondiffpatch` exhausts the heap on
 a cyclic input, and `rfc6902` exhausts a 256 MB heap on the scaling suite. An
@@ -165,20 +314,11 @@ non-empty one, which is the question both correctness suites are built on, so it
 has to be exact rather than approximate.
 
 A subject you define is a closure, and a closure cannot cross a process
-boundary, so it runs in this process rather than an isolated one. The CLI says
-so at the end of a run instead of leaving you to assume every row was equally
-protected.
-
-## Install
-
-```bash
-npm install --save-dev diff-conformance
-```
-
-Node 18+. Adapters load dynamically and are skipped if the package is not
-installed, so you can measure one library without installing seven, and the
-report names what it did not measure. A report that hides its own gaps is worse
-than no report.
+boundary, so `runDetection` and its siblings run it here rather than in a child.
+That is a real limitation and not an oversight: a bring-your-own subject that
+exhausts the heap ends your process, exactly as `--no-isolate` does for the
+built-in ones. The CLI runs the built-in adapters, which are isolated by
+default.
 
 ## License
 
