@@ -1,6 +1,6 @@
 {
   "name": "diff-conformance",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A correctness harness for JavaScript structural diff libraries. Detection (a real change must be reported), false positives (two equal values must produce an empty patch, which three of seven popular packages fail), move quality (operations emitted against the minimal patch), round trip (apply the patch and get the right value back), type coverage over the whole JavaScript value graph, and scaling. Each subject runs in an isolated child process, because at least one library exhausts the heap on a cyclic input. Adapters for the popular npm packages, and bring-your-own.",
   "author": {
     "name": "David Estevez",

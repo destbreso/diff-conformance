@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented here.
 
+## 0.2.2
+
+Documentation. Adds the limits a reader should carry away before quoting a number: the scaling exponents are noise at two significant figures, and 12 of the 23 detection probes are non-JSON types that the subjects never claimed to handle.
+
 ## 0.2.1
 
 **The published 0.2.0 CLI printed `0.1.0`.** The version was a literal typed into `src/cli.ts`, so the binary and the manifest drifted the moment one of them moved. It is inlined from `package.json` at build time now, and `npm run verify:dist` runs the built binary and compares what it reports against what the manifest says, along with `--list` and the tty-only color rule, neither of which had ever been exercised by anything.
