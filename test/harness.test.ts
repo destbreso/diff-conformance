@@ -336,15 +336,30 @@ describe("scaling", () => {
   });
 
   it("does not let a subject memoize its way to a flat curve", () => {
-    // Keyed on object identity, exactly like the real library that caused this.
+    // This used to assert a fitted exponent over three sub-millisecond timing
+    // samples, and it failed whenever the machine was busy: exponents of 0.36,
+    // -0.36 and 0.43 observed under load, against a threshold of 0.5. A test a
+    // background process can flip is not a test, and this one stood between the
+    // package and a clean publish.
+    //
+    // So assert the property rather than its shadow on a clock. The property is
+    // that every timed repetition gets an input the subject has never been
+    // handed before, which is exactly what makes a memo useless here. That is a
+    // statement about identities, and identities do not care how busy the CPU is.
+    const seen = new Set<object>();
+    let repeats = 0;
     const memo = new WeakMap<object, unknown>();
     const memoizing = defineSubject({
       name: "memoizing",
       format: "flat-ops",
       run: (a, b) => {
+        // Keyed on object identity, exactly like the real library that caused this.
+        if (typeof a === "object" && a !== null) {
+          if (seen.has(a)) repeats++;
+          seen.add(a);
+        }
         const hit = memo.get(a as object);
         if (hit) return hit;
-        // Work proportional to the input, so a real measurement has to rise.
         const text = `${JSON.stringify(a) ?? ""}${JSON.stringify(b) ?? ""}`;
         let work = 0;
         for (let i = 0; i < text.length; i++) work += text.charCodeAt(i);
@@ -357,14 +372,13 @@ describe("scaling", () => {
     const width = runScaling(memoizing, { widthSizes: [200, 400, 800], depthSizes: [16, 32] }).series.find(
       (s) => s.axis === "width",
     )!;
-    // Every timed repetition sees an input it has never been given before, so
-    // the curve has to rise. A flat curve here means the harness is measuring
-    // a cache lookup and calling it linear time.
     expect(width.points).toHaveLength(3);
-    // The exponent, not two individual points: comparing two sub-millisecond
-    // samples is a coin flip, while a memo that was actually being measured
-    // would flatten the whole fitted curve to roughly zero.
-    expect(width.exponent).toBeGreaterThan(0.5);
+    // Not one repetition saw the same object twice, so nothing the memo holds
+    // was ever read back under the clock.
+    expect(repeats).toBe(0);
+    // And the subject really was driven many times over, so the zero above
+    // means "always fresh" rather than "never ran".
+    expect(seen.size).toBeGreaterThan(width.points.length);
   });
 
   it("records where a subject stopped working instead of dropping the axis", () => {

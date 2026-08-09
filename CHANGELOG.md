@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## 0.2.1
+
+**The published 0.2.0 CLI printed `0.1.0`.** The version was a literal typed into `src/cli.ts`, so the binary and the manifest drifted the moment one of them moved. It is inlined from `package.json` at build time now, and `npm run verify:dist` runs the built binary and compares what it reports against what the manifest says, along with `--list` and the tty-only color rule, neither of which had ever been exercised by anything.
+
+**One test was a coin flip.** `does not let a subject memoize its way to a flat curve` fitted a log-log exponent through three sub-millisecond timing samples and asserted it exceeded 0.5. Under load it produced 0.36, -0.36 and 0.43, so a background process could turn the suite red and stand between this package and a release. It now asserts the property the timing was standing in for: no timed repetition is ever handed an object it has already seen, which is what makes a memo useless here. Five consecutive runs pass, three of them with the CPU saturated on purpose.
+
+Also: the README on npm still carried five numbers the package's own report disproved, including "nobody handles Map or Set" against a table showing json-diff-ts reporting all five Map and Set probes. The corrected text ships with this release. And `docs/REPORT.md`, the evidence the README links to, was missing from the `files` array, so it reached GitHub and never the tarball.
+
 ## 0.2.0
 
 The depth axis was too short to see anything.

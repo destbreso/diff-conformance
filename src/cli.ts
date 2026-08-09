@@ -89,7 +89,7 @@ async function runSuite(
 const main = defineCommand({
   meta: {
     name: "diff-conformance",
-    version: "0.1.0",
+    version: __PKG_VERSION__,
     description:
       "Correctness harness for JavaScript structural diff libraries. Measures whatever supported " +
       "packages are installed: nothing is bundled, nothing is pinned.",
