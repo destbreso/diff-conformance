@@ -320,6 +320,118 @@ exhausts the heap ends your process, exactly as `--no-isolate` does for the
 built-in ones. The CLI runs the built-in adapters, which are isolated by
 default.
 
+## API
+
+Everything the CLI uses is exported, so a run you script yourself can produce
+the same tables.
+
+```ts
+// discovery
+builtinSubjects(): Promise<{ subjects: Subject[]; missing: string[] }>
+defineSubject(subject: Subject): Subject
+
+interface Subject {
+  name: string;
+  format: "rfc6902" | "flat-ops" | "mirror" | "delta" | "changes-tree";
+  run: (a: unknown, b: unknown) => unknown;
+  count: (patch: unknown) => number;
+  apply?: (patch: unknown, a: unknown) => unknown; // enables round-trip
+  source?: string;                                 // "microdiff@1.5.0", for the report
+  note?: string;                                   // caveat surfaced in the report
+}
+
+// the suites, in this process, each taking the probe list it defaults to
+runDetection(subject, probes?: readonly ChangeProbe[]): DetectionResult
+runFalsePositives(subject, probes?: readonly IdentityProbe[]): FalsePositiveResult
+runMoves(subject, probes?: readonly MoveProbe[]): MoveResult
+runRoundTrip(subject, probes?: readonly ChangeProbe[]): RoundTripResult
+runScaling(subject, options?: {
+  reps?: number;                    // timed repetitions per size, default 7
+  depthSizes?: readonly number[];   // default DEPTH_SIZES
+  widthSizes?: readonly number[];   // default WIDTH_SIZES
+}): ScalingResult
+
+// the suites, in a capped child process. Built-in subjects only, and by NAME:
+// the child constructs the subject, because a closure cannot be sent to it.
+runIsolated(name: string, suite: IsolatedSuite, options?: {
+  memoryMb?: number;    // heap ceiling for the child, default 256
+  timeoutMs?: number;   // default 20_000, or 180_000 for scaling
+  workerPath?: string;
+}): Promise<SuiteResult>
+
+// the probes, each tagged "json" | "beyond-json" | "structural" | "identity"
+CHANGE_PROBES / IDENTITY_PROBES / MOVE_PROBES
+CHANGE_PROBES_BY_ID / IDENTITY_PROBES_BY_ID / MOVE_PROBES_BY_ID   // Map by id
+
+// markdown, the same sections the CLI prints
+reportHeader(subjects, missing): string
+reportDetection(results): string
+reportFalsePositives(results): string
+reportWrongAnswers(detection, falsePositives): string
+reportMoves(results): string
+reportRoundTrip(results): string
+reportScaling(results): string
+errorRates(detection, falsePositives): ErrorRates[]
+// ErrorRates: { subject, misses, missRate, phantoms, phantomRate, hter }, sorted by hter
+
+// the pieces, if you are assembling something else
+attempt(subject, a, b): LocalOutcome     // one comparison, a throw becomes a result
+equals(x, y): boolean                    // the round trip's grader, independent of every subject
+fitExponent(points): { exponent: number; rSquared: number }
+countFlat / countMirror / countDelta / countTree   // the per-format operation counters
+DEPTH_SIZES / WIDTH_SIZES / ISOLATED_SUITES / probeIdsFor(suite)
+```
+
+The `run*` functions are the unprotected door. Running the false-positive suite
+over the whole built-in panel in your own process ends that process, because
+`jsondiffpatch` exhausts the heap on the self-cycle probe. `runIsolated` exists
+for that, and it is what the CLI calls.
+
+## Known limits, stated rather than hidden
+
+- **The probe mix is hostile to the JSON model on purpose, and the scores
+  inherit that.** Of the 23 detection probes, 13 are tagged `beyond-json` (Map,
+  Set, TypedArray, Date, RegExp, BigInt, class instances) and 3 are
+  `structural` (a cycle, a shared reference, a function-valued property). Seven
+  are plain JSON. The identity suite leans the same way: 9 of its 14 are
+  `beyond-json`. Two subjects implement RFC 6902, which is defined over JSON
+  documents, so part of what their rows measure is a scope decision rather than
+  a defect. Every probe carries its tag for exactly this reason, and every suite
+  runner takes a probe list, so you can score the field on the subset you ship:
+
+  ```ts
+  import { builtinSubjects, CHANGE_PROBES, runDetection } from "diff-conformance";
+
+  const jsonOnly = CHANGE_PROBES.filter((p) => p.tags?.includes("json"));
+  const { subjects } = await builtinSubjects();
+  for (const s of subjects) console.log(s.name, runDetection(s, jsonOnly).misses);
+  ```
+
+- **The scaling exponents have no error bar.** Five sizes per axis, one fit, one
+  machine, `performance.now()` around a median of seven repetitions, and nothing
+  separating the run from whatever else that machine is doing. The fit is not
+  replicated and no confidence interval is computed, so the second digit is not
+  defended by anything: two exponents that differ there are not a ranking. The
+  r-squared prints beside every one of them so a bad fit is visible. Read linear
+  against quadratic, not first place against second.
+- **`crashed` and `hung` are relative to the caps.** A child gets 256 MB of heap
+  and 20 seconds, or 180 seconds for the scaling suite, and both are
+  `IsolateOptions`. A subject sitting near a limit can change verdict on a
+  different machine or a different cap. The table records the outcome that was
+  observed, not a claim that the library could never finish.
+- **HTER weights the two errors equally and your pipeline probably does not.** A
+  miss stops a change from propagating; a phantom patch in a sync loop is an
+  infinite loop and in an audit trail is a record of an edit nobody made.
+  Weighting them properly needs a cost ratio, which is a judgement about your
+  system rather than a measurement, so both rates stay in the table and the mean
+  is a starting point rather than a verdict.
+- **Round trip covers four of the seven.** Three ship no applier, so they are
+  skipped rather than failed, and that column is not a comparison across the
+  whole panel.
+- **The tables here are one run against one set of installed versions.** Nothing
+  is pinned, by design: the thing being measured is whatever is in your tree, so
+  your run can disagree with this one and the disagreement is the point.
+
 ## License
 
 MIT
