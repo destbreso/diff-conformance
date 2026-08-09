@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## 0.3.0
+
+**The harness was charging subjects for its own stack overflow.** Three of the four patch counters (`countMirror`, `countDelta`, `countTree`) recursed. The scaling suite's depth axis reaches 8,192 nested levels, so a subject that produced a perfectly good patch of that depth then had it handed to a counter that could not walk it, and the report recorded the `RangeError` as the subject's. `jsondiffpatch` was published here as failing the depth axis at 4,096 levels; measured with an iterative counter it diffs a chain of 250,000 nested objects and returns the right answer. The one library in the field with no stack limit on that shape was the one this harness singled out for having one.
+
+All three counters now walk their own stack. A test grades a patch 200,000 levels deep on all three shapes, far past anything the suite ships with, because a counter that survives exactly the built-in sizes would pass here and then fail the first caller who raises `depthSizes`.
+
+Any depth-axis figure from an earlier version is suspect for `deep-object-diff`, `jsondiffpatch` and `json-diff-ts`, the three subjects those counters serve. Re-run rather than trust a stored report.
+
 ## 0.2.2
 
 Documentation. Adds the limits a reader should carry away before quoting a number: the scaling exponents are noise at two significant figures, and 12 of the 23 detection probes are non-JSON types that the subjects never claimed to handle.

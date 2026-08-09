@@ -85,15 +85,39 @@ const isPlain = (v: unknown): v is Record<string, unknown> =>
 export const countFlat = (patch: unknown): number => (Array.isArray(patch) ? patch.length : 0);
 
 /**
+ * The three counters below walk their own stack rather than the call stack, and
+ * that is the difference between measuring a subject and measuring this file.
+ *
+ * All three used to recurse. On the scaling suite, whose depth axis reaches
+ * 8,192 nested levels, a subject that produced a perfectly good patch of that
+ * depth then had it handed to a recursive counter, which overflowed, and the
+ * report charged the overflow to the subject. `jsondiffpatch` was recorded as
+ * failing the depth axis at 4,096 levels on that basis; measured with an
+ * iterative counter it diffs a chain of 250,000 without complaint. The one
+ * library in the field with no stack limit on that shape was the one this
+ * harness singled out for having one.
+ *
+ * This is the failure a conformance harness exists to not commit. A subject can
+ * be wrong and the report is doing its job; when the instrument is wrong the
+ * report is worse than nothing, because it carries the harness's authority.
+ */
+
+/**
  * A patch shaped like the input, whose leaves are the changed values. Every
  * leaf is one change. `undefined` at the root means "no change"; an empty
- * object means the same thing and must also count as zero, which is why the
- * recursion returns the sum rather than the entry count.
+ * object means the same thing and must also count as zero, which is why this
+ * sums leaves rather than counting entries.
  */
 export function countMirror(patch: unknown): number {
   if (!isPlain(patch)) return patch === undefined ? 0 : 1;
   let n = 0;
-  for (const v of Object.values(patch)) n += isPlain(v) ? countMirror(v) : 1;
+  const stack: Record<string, unknown>[] = [patch];
+  while (stack.length > 0) {
+    for (const v of Object.values(stack.pop()!)) {
+      if (isPlain(v)) stack.push(v);
+      else n += 1;
+    }
+  }
   return n;
 }
 
@@ -106,20 +130,25 @@ export function countDelta(patch: unknown): number {
   if (Array.isArray(patch)) return 1;
   if (!isPlain(patch)) return 0;
   let n = 0;
-  for (const [k, v] of Object.entries(patch)) {
-    if (k === "_t") continue;
-    n += countDelta(v);
+  const stack: Record<string, unknown>[] = [patch];
+  while (stack.length > 0) {
+    for (const [k, v] of Object.entries(stack.pop()!)) {
+      if (k === "_t") continue;
+      if (Array.isArray(v)) n += 1;
+      else if (isPlain(v)) stack.push(v);
+    }
   }
   return n;
 }
 
-/** A recursive tree of change nodes; a node without children is one change. */
+/** A tree of change nodes; a node without children is one change. */
 export function countTree(patch: unknown): number {
   if (!Array.isArray(patch)) return 0;
   let n = 0;
-  for (const node of patch) {
-    const changes = (node as { changes?: unknown }).changes;
-    if (Array.isArray(changes) && changes.length > 0) n += countTree(changes);
+  const stack: unknown[] = [...patch];
+  while (stack.length > 0) {
+    const changes = (stack.pop() as { changes?: unknown } | undefined)?.changes;
+    if (Array.isArray(changes) && changes.length > 0) stack.push(...changes);
     else n += 1;
   }
   return n;

@@ -262,6 +262,33 @@ describe("operation counters", () => {
     expect(countTree([{ type: "UPDATE", key: "v" }])).toBe(1);
     expect(countTree([])).toBe(0);
   });
+
+  // The scaling suite's depth axis reaches 8,192 levels, so a patch of that
+  // depth is an input this harness promises to grade. All three counters used
+  // to recurse and threw `RangeError` on one, and the report charged the
+  // overflow to the subject: `jsondiffpatch`, which diffs a chain of 250,000
+  // nested objects without complaint, was recorded as failing the depth axis at
+  // 4,096 levels on that basis.
+  //
+  // The depth here is far past the suite's own sizes on purpose. A counter that
+  // survives exactly what ships would pass this test and fail the first caller
+  // who passes a bigger `depthSizes`.
+  it("grades a patch deeper than the call stack allows, on every shape", () => {
+    const DEEP = 200_000;
+
+    let mirror: Record<string, unknown> = { leaf: 1 };
+    let delta: Record<string, unknown> = { leaf: ["before", "after"] };
+    let tree: unknown[] = [{ key: "leaf" }];
+    for (let i = 0; i < DEEP; i++) {
+      mirror = { next: mirror };
+      delta = { next: delta };
+      tree = [{ key: `k${i}`, changes: tree }];
+    }
+
+    expect(countMirror(mirror)).toBe(1);
+    expect(countDelta(delta)).toBe(1);
+    expect(countTree(tree)).toBe(1);
+  });
 });
 
 // ---------------------------------------------------------------------------

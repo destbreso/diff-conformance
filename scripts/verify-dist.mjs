@@ -48,7 +48,7 @@ try {
 try {
   const piped = cli(["--list"]);
   // eslint-disable-next-line no-control-regex
-  const escapes = piped.match(/\[/g)?.length ?? 0;
+  const escapes = piped.match(/\u001b\[/g)?.length ?? 0;
   if (escapes === 0) ok("piped output carries no color escapes");
   else bad("piped output carries no color escapes", `${escapes} escape sequences in a pipe`);
 } catch (err) {
